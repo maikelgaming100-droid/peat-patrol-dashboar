@@ -5,7 +5,7 @@ Proyek UAS Sistem Informasi Kehutanan — Program Studi Teknologi Rekayasa Peran
 - **Nama:** Maikel Pehaganta Sembiring
 - **NIM:** H243600290 (Digit terakhir: 0)
 - **Konsep Tampilan:** Dashboard Petugas Lapangan (satu layar ringkas, *mobile-first*)
-- **URL Aplikasi (Vercel):** [Isi link Vercel setelah selesai deploy]
+- **URL Aplikasi (Vercel):** [(https://peat-patrol-dashboar-teht.vercel.app/)]
 
 ## Cara Menjalankan
 1. Buka folder proyek di VS Code.
