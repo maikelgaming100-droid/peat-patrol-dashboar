@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Petugas Lapangan — Peringatan Dini Gambut</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --rendah: #16a34a;
+      --sedang: #eab308;
+      --tinggi: #ea580c;
+      --ekstrem: #dc2626;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, label.btn, select {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover, label.btn:hover, select:hover { border-color: var(--accent); }
+    input[type="file"] { display: none; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media (min-width: 768px) {
+      .hero-grid { grid-template-columns: 1.15fr 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .card h2, .card h3 { margin-top: 0; font-size: 1.02rem; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #0f172a;
+    }
+    .status-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .action-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border-left: 4px solid var(--accent);
+      font-size: 0.92rem;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .metric {
+      background: var(--card-2);
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .metric .label { font-size: 0.78rem; color: var(--muted); }
+    .metric .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    .forecast-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    @media (min-width: 640px) {
+      .forecast-list { grid-template-columns: repeat(4, 1fr); }
+    }
+    .f-item {
+      background: var(--card-2);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
+    .chart-wrap { position: relative; height: 290px; width: 100%; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .table-scroll { max-height: 260px; overflow: auto; }
+    .missing-tag {
+      color: #fca5a5;
+      background: rgba(220, 38, 38, 0.18);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .rules-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      .rules-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .rule-item {
+      background: var(--card-2);
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+    }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Dashboard Petugas Lapangan — Lahan Gambut Sabangau</h1>
+        <p id="datasetInfo">Memuat dataset harian...</p>
+      </div>
+      <div class="controls">
+        <select id="imputationMethod" aria-label="Metode Imputasi Kedua">
+          <option value="movingAvg">Linier + Moving Average (3 hari)</option>
+          <option value="spline">Linier + Cubic Spline</option>
+        </select>
+        <button id="btnReEval">Hitung Ulang Evaluasi 10%</button>
+        <label class="btn" for="csvUpload">Unggah CSV</label>
+        <input type="file" id="csvUpload" accept=".csv,text/csv" />
+      </div>
+    </header>
+
+    <section class="hero-grid">
+      <div class="card">
+        <div class="status-box">
+          <div>
+            <div class="muted">Status Risiko Hari Terakhir (<span id="latestDate">-</span>)</div>
+            <h2 id="todayRiskTitle" style="font-size: 1.4rem; margin: 4px 0;">-</h2>
+            <div id="todayScoreText" class="muted">Skor Risiko: - / 300</div>
+          </div>
+          <span id="todayBadge" class="badge">-</span>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Muka Air Tanah (Water Table)</div>
+            <div class="val" id="mWT">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">Kelembapan Tanah (Soil Moisture)</div>
+            <div class="val" id="mSM">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">Curah Hujan (Rainfall)</div>
+            <div class="val" id="mRf">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">Suhu Permukaan (Temperature)</div>
+            <div class="val" id="mTemp">-</div>
+          </div>
+        </div>
+
+        <div class="action-box" id="todayAction">
+          Memuat rekomendasi tindakan patroli...
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Proyeksi Muka Air Tanah (h = 4 Langkah ke Depan)</h3>
+        <p class="muted" style="margin-top: 0;">
+          Metode: <strong>Regresi Linier</strong> pada 14 hari terakhir data terimputasi (sederhana, cepat dibaca petugas lapangan, dan menangkap arah perubahan muka air jangka pendek).
+        </p>
+        <div class="forecast-list" id="forecastList"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <h3 style="margin:0;">Tren Muka Air Tanah (Water Table): Asli vs Imputasi</h3>
+        <span class="muted" id="missingSummary"></span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="wtChart"></canvas>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Evaluasi Imputasi (Penyembunyian Acak ~10% Nilai Valid pada Water Table)</h3>
+      <p class="muted" style="margin-top: 0;">
+        RMSE (Root Mean Squared Error) mengukur kesalahan rata-rata dalam meter; MAPE (Mean Absolute Percentage Error) mengukur persentase kesalahan relatif. Semakin kecil nilainya, semakin akurat.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Metode</th>
+              <th>Jumlah Titik Uji</th>
+              <th>RMSE (m)</th>
+              <th>MAPE (%)</th>
+            </tr>
+          </thead>
+          <tbody id="evalBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Aturan Klasifikasi Risiko & Tindakan Patroli (Skala 0–300)</h3>
+      <p class="muted" style="margin-top: 0;">
+        Berbasis ambang kritis muka air tanah <strong>-0,4 m</strong> (PP No. 57 Tahun 2016) serta disesuaikan dengan kelembapan tanah dan curah hujan secara transparan.
+      </p>
+      <div class="rules-grid">
+        <div class="rule-item" style="border-left: 4px solid var(--rendah);">
+          <strong>Rendah (0–75)</strong><br />
+          Water Table &gt; -0,25 m dan kelembapan tanah cukup basah.<br />
+          <em>Tindakan:</em> Patroli rutin terjadwal dan pantau tinggi muka air di titik sekat kanal.
+        </div>
+        <div class="rule-item" style="border-left: 4px solid var(--sedang);">
+          <strong>Sedang (76–150)</strong><br />
+          Water Table antara -0,25 m s.d. -0,40 m atau kelembapan mulai menurun.<br />
+          <em>Tindakan:</em> Tingkatkan frekuensi pemantauan harian dan periksa kondisi vegetasi kering.
+        </div>
+        <div class="rule-item" style="border-left: 4px solid var(--tinggi);">
+          <strong>Tinggi (151–225)</strong><br />
+          Water Table melampaui ambang kritis &le; -0,40 m dengan curah hujan minim.<br />
+          <em>Tindakan:</em> Patroli intensif di zona rawan, siapkan pompa/air sekat kanal, dan larang pembukaan lahan/pembakaran.
+        </div>
+        <div class="rule-item" style="border-left: 4px solid var(--ekstrem);">
+          <strong>Ekstrem (226–300)</strong><br />
+          Water Table sangat dalam (&le; -0,60 m), tanah kering, dan tanpa hujan signifikan.<br />
+          <em>Tindakan:</em> Siaga penuh bersama posko/BPBD, patroli berkelanjutan, dan lakukan pembasahan darurat di titik kritis.
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Data Harian & Status Imputasi</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Hari</th>
+              <th>WT Asli (m)</th>
+              <th>WT Imputasi (m)</th>
+              <th>Soil Moisture</th>
+              <th>Rainfall</th>
+              <th>Temp (°C)</th>
+              <th>Risiko</th>
+            </tr>
+          </thead>
+          <tbody id="dataBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Metodologi, Sumber Baseline & Keterbatasan</h3>
+      <p class="muted">
+        Aplikasi web statis ini disusun untuk tugas UAS Sistem Informasi Kehutanan (TRPL, Politeknik Pertanian Negeri Samarinda) dengan konsep Dashboard Petugas Lapangan (digit NIM 0). Data yang digunakan berasal dari dataset 192 pengamatan harian lahan gambut Sabangau, Kalimantan Tengah, yang memiliki kekosongan data alami akibat gangguan sensor. Seluruh perhitungan dilakukan langsung di peramban menggunakan JavaScript tanpa backend, database, maupun login.
+      </p>
+      <p class="muted">
+        Alur pengolahan mengadaptasi kerangka tiga tahap pada paket R <em>peatfr</em> dan turunannya (<em>peatfr-web</em> dan <em>pfrsim</em>) pada Mahdiyasa et al. (2025, <em>Ecological Informatics</em>) dan Taufik et al. (2022, <em>Agricultural and Forest Meteorology</em>), serta konsep interpolasi deret waktu, regresi/prediksi, dan metrik RMSE/MAPE pada modul Syam'ani (2025). Kekosongan data diimputasi memakai interpolasi linier dan metode pembanding (<em>moving average</em> atau <em>cubic spline</em>), diuji dengan menyembunyikan acak ~10% nilai valid, diproyeksikan 4 langkah ke depan dengan regresi linier 14 hari terakhir, dan diklasifikasikan ke dalam empat kelas risiko dengan merujuk ambang muka air tanah kritis -0,4 m (PP No. 57 Tahun 2016).
+      </p>
+      <p class="muted" style="margin-bottom: 0;">
+        <strong>Keterbatasan:</strong> Model proyeksi dan klasifikasi ini merupakan penyederhanaan berbasis data historis titik pengamatan dan asumsi linieritas jangka pendek, sehingga belum mencakup seluruh dinamika hidrologi spasial maupun cuaca mikro. <strong>Aplikasi ini bukan alat peringatan resmi</strong> dan tidak menggantikan arahan atau peringatan resmi instansi berwenang.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    let chartInstance = null;
+    let currentRows = [];
+
+    // Memecah satu baris CSV dengan menghormati tanda kutip ganda ("...")
+    function splitCSVLine(line, sep = ',') {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === sep && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function parseCSV(text) {
+      const lines = text.trim().split(/\r?\n/).filter(line => line.trim() !== '');
+      if (lines.length < 2) return [];
+      const sep = lines[0].includes(';') ? ';' : ',';
+      const headers = splitCSVLine(lines[0], sep).map(h => h.toLowerCase());
+
+      const findCol = (candidates) => {
+        for (const c of candidates) {
+          const idx = headers.findIndex(h => h === c || h.includes(c));
+          if (idx !== -1) return idx;
+        }
+        return -1;
+      };
+
+      const iDay = findCol(['day-', 'day', 'date', 'tanggal']);
+      const iWT = findCol(['water table', 'wt', 'water_table', 'muka_air']);
+      const iSM = findCol(['soil moisture', 'sm', 'soil_moisture', 'kelembapan']);
+      const iRf = findCol(['rainfall', 'rf', 'rain', 'curah_hujan']);
+      const iTemp = findCol(['temperature', 'temp', 'suhu']);
+
+      const toNum = (v) => {
+        if (v === undefined || v === null) return null;
+        const clean = String(v).trim().replace(',', '.');
+        if (!clean || ['na', 'nan', 'null', '-', 'missing'].includes(clean.toLowerCase())) return null;
+        const n = Number(clean);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      return lines.slice(1).map((line, idx) => {
+        const cols = splitCSVLine(line, sep);
+        const dayVal = iDay !== -1 && cols[iDay] !== '' ? cols[iDay] : `${idx + 1}`;
+        return {
+          idx,
+          label: dayVal.startsWith('Hari') || dayVal.includes('-') || dayVal.includes('/') ? dayVal : `Hari ${dayVal}`,
+          wt: iWT !== -1 ? toNum(cols[iWT]) : null,
+          sm: iSM !== -1 ? toNum(cols[iSM]) : null,
+          rf: iRf !== -1 ? toNum(cols[iRf]) : null,
+          temp: iTemp !== -1 ? toNum(cols[iTemp]) : null
+        };
+      });
+    }
+
+    function imputeLinear(arr) {
+      const out = [...arr];
+      const n = out.length;
+      for (let i = 0; i < n; i++) {
+        if (out[i] !== null) continue;
+        let prevIdx = i - 1;
+        while (prevIdx >= 0 && out[prevIdx] === null) prevIdx--;
+        let nextIdx = i + 1;
+        while (nextIdx < n && out[nextIdx] === null) nextIdx++;
+
+        if (prevIdx >= 0 && nextIdx < n) {
+          const t = (i - prevIdx) / (nextIdx - prevIdx);
+          out[i] = out[prevIdx] + t * (out[nextIdx] - out[prevIdx]);
+        } else if (prevIdx >= 0) {
+          out[i] = out[prevIdx];
+        } else if (nextIdx < n) {
+          out[i] = out[nextIdx];
+        } else {
+          out[i] = 0;
+        }
+      }
+      return out;
+    }
+
+    function imputeMovingAvg(arr, windowSize = 3) {
+      const base = imputeLinear(arr);
+      const half = Math.floor(windowSize / 2);
+      return arr.map((v, i) => {
+        if (v !== null) return v;
+        let sum = 0, cnt = 0;
+        for (let k = i - half; k <= i + half; k++) {
+          if (k >= 0 && k < base.length) {
+            sum += base[k];
+            cnt++;
+          }
+        }
+        return cnt ? sum / cnt : base[i];
+      });
+    }
+
+    function imputeCubicSpline(arr) {
+      const knownIdx = [];
+      const knownVal = [];
+      arr.forEach((v, i) => {
+        if (v !== null) {
+          knownIdx.push(i);
+          knownVal.push(v);
+        }
+      });
+      if (knownIdx.length < 3) return imputeLinear(arr);
+
+      const n = knownIdx.length;
+      const h = Array(n - 1);
+      for (let i = 0; i < n - 1; i++) h[i] = knownIdx[i + 1] - knownIdx[i];
+
+      const alpha = Array(n).fill(0);
+      for (let i = 1; i < n - 1; i++) {
+        alpha[i] =
+          (3 / h[i]) * (knownVal[i + 1] - knownVal[i]) -
+          (3 / h[i - 1]) * (knownVal[i] - knownVal[i - 1]);
+      }
+
+      const l = Array(n).fill(1);
+      const mu = Array(n).fill(0);
+      const z = Array(n).fill(0);
+      for (let i = 1; i < n - 1; i++) {
+        l[i] = 2 * (knownIdx[i + 1] - knownIdx[i - 1]) - h[i - 1] * mu[i - 1];
+        mu[i] = h[i] / l[i];
+        z[i] = (alpha[i] - h[i - 1] * z[i - 1]) / l[i];
+      }
+
+      const b = Array(n - 1).fill(0);
+      const c = Array(n).fill(0);
+      const d = Array(n - 1).fill(0);
+      for (let j = n - 2; j >= 0; j--) {
+        c[j] = z[j] - mu[j] * c[j + 1];
+        b[j] = (knownVal[j + 1] - knownVal[j]) / h[j] - (h[j] * (c[j + 1] + 2 * c[j])) / 3;
+        d[j] = (c[j + 1] - c[j]) / (3 * h[j]);
+      }
+
+      const evalAt = (x) => {
+        if (x <= knownIdx[0]) return knownVal[0];
+        if (x >= knownIdx[n - 1]) return knownVal[n - 1];
+        let seg = 0;
+        for (let i = 0; i < n - 1; i++) {
+          if (x >= knownIdx[i] && x <= knownIdx[i + 1]) {
+            seg = i;
+            break;
+          }
+        }
+        const dx = x - knownIdx[seg];
+        return knownVal[seg] + b[seg] * dx + c[seg] * dx * dx + d[seg] * dx * dx * dx;
+      };
+
+      return arr.map((v, i) => (v !== null ? v : evalAt(i)));
+    }
+
+    function evaluateImputers(wtRaw, secondMethod) {
+      const validIndices = wtRaw
+        .map((v, i) => (v !== null ? i : -1))
+        .filter(i => i !== -1);
+
+      const hideCount = Math.max(1, Math.round(validIndices.length * 0.1));
+      const shuffled = [...validIndices].sort(() => Math.random() - 0.5);
+      const hiddenSet = new Set(shuffled.slice(0, hideCount));
+
+      const masked = wtRaw.map((v, i) => (hiddenSet.has(i) ? null : v));
+      const predLin = imputeLinear(masked);
+      const predSecond = secondMethod === 'spline' ? imputeCubicSpline(masked) : imputeMovingAvg(masked, 3);
+
+      const calcMetrics = (pred) => {
+        let sqErr = 0, absPct = 0, pctCount = 0;
+        for (const idx of hiddenSet) {
+          const actual = wtRaw[idx];
+          const est = pred[idx];
+          const err = est - actual;
+          sqErr += err * err;
+          if (Math.abs(actual) > 1e-6) {
+            absPct += Math.abs(err / actual) * 100;
+            pctCount++;
+          }
+        }
+        return {
+          count: hiddenSet.size,
+          rmse: Math.sqrt(sqErr / hiddenSet.size),
+          mape: pctCount ? absPct / pctCount : 0
+        };
+      };
+
+      return [
+        { name: 'Interpolasi Linier', ...calcMetrics(predLin) },
+        {
+          name: secondMethod === 'spline' ? 'Cubic Spline' : 'Moving Average (3 hari)',
+          ...calcMetrics(predSecond)
+        }
+      ];
+    }
+
+    function forecastLinearWT(series, h = 4, lookback = 14) {
+      const slice = series.slice(-lookback);
+      const n = slice.length;
+      const xs = Array.from({ length: n }, (_, i) => i);
+      const meanX = xs.reduce((a, b) => a + b, 0) / n;
+      const meanY = slice.reduce((a, b) => a + b, 0) / n;
+
+      let num = 0, den = 0;
+      for (let i = 0; i < n; i++) {
+        num += (xs[i] - meanX) * (slice[i] - meanY);
+        den += (xs[i] - meanX) ** 2;
+      }
+      const slope = den === 0 ? 0 : num / den;
+      const intercept = meanY - slope * meanX;
+
+      const forecasts = [];
+      for (let step = 1; step <= h; step++) {
+        forecasts.push(intercept + slope * (n - 1 + step));
+      }
+      return forecasts;
+    }
+
+    function classifyRisk(wt, sm = null, rf = null) {
+      let score = 0;
+      if (wt <= -0.40) {
+        const excess = Math.min(0.4, Math.abs(wt + 0.40));
+        score += 150 + (excess / 0.4) * 95;
+      } else {
+        const depth = Math.max(0, -wt);
+        score += Math.min(150, (depth / 0.40) * 150);
+      }
+
+      if (sm !== null) {
+        if (sm < 25) score += 35;
+        else if (sm < 40) score += 20;
+        else if (sm < 55) score += 8;
+      }
+
+      if (rf !== null) {
+        if (rf >= 10) score -= 20;
+        else if (rf >= 2) score -= 8;
+        else if (rf === 0) score += 15;
+      }
+
+      score = Math.max(0, Math.min(300, Math.round(score)));
+
+      if (score <= 75) {
+        return {
+          level: 'Rendah',
+          score,
+          color: '#16a34a',
+          action: 'Patroli rutin terjadwal dan pantau tinggi muka air di titik sekat kanal.'
+        };
+      }
+      if (score <= 150) {
+        return {
+          level: 'Sedang',
+          score,
+          color: '#eab308',
+          action: 'Tingkatkan frekuensi pemantauan harian dan periksa kondisi vegetasi kering.'
+        };
+      }
+      if (score <= 225) {
+        return {
+          level: 'Tinggi',
+          score,
+          color: '#ea580c',
+          action: 'Patroli intensif di zona rawan, siapkan pompa/air sekat kanal, dan larang pembukaan lahan/pembakaran.'
+        };
+      }
+      return {
+        level: 'Ekstrem',
+        score,
+        color: '#dc2626',
+        action: 'Siaga penuh bersama posko/BPBD, patroli berkelanjutan, dan lakukan pembasahan darurat di titik kritis.'
+      };
+    }
+
+    function renderAll(rows) {
+      currentRows = rows;
+      if (!rows.length) return;
+
+      const secondMethod = document.getElementById('imputationMethod').value;
+      const wtRaw = rows.map(r => r.wt);
+      const smImp = imputeLinear(rows.map(r => r.sm));
+      const rfImp = imputeLinear(rows.map(r => r.rf));
+      const tempImp = imputeLinear(rows.map(r => r.temp));
+
+      const wtLin = imputeLinear(wtRaw);
+      const wtSecond = secondMethod === 'spline' ? imputeCubicSpline(wtRaw) : imputeMovingAvg(wtRaw, 3);
+
+      const missingWT = wtRaw.filter(v => v === null).length;
+      document.getElementById('datasetInfo').textContent =
+        `${rows.length} pengamatan harian dimuat • Water Table kosong: ${missingWT} titik`;
+      document.getElementById('missingSummary').textContent =
+        `Titik kosong Water Table: ${missingWT} dari ${rows.length} hari`;
+
+      const lastIdx = rows.length - 1;
+      const lastRow = rows[lastIdx];
+      const curWT = wtLin[lastIdx];
+      const curSM = smImp[lastIdx];
+      const curRf = rfImp[lastIdx];
+      const curTemp = tempImp[lastIdx];
+      const risk = classifyRisk(curWT, curSM, curRf);
+
+      document.getElementById('latestDate').textContent = lastRow.label;
+      document.getElementById('todayRiskTitle').textContent = risk.level;
+      document.getElementById('todayScoreText').textContent = `Skor Risiko: ${risk.score} / 300`;
+      const badge = document.getElementById('todayBadge');
+      badge.textContent = `Risiko ${risk.level}`;
+      badge.style.background = risk.color;
+
+      document.getElementById('mWT').textContent = `${curWT.toFixed(3)} m ${lastRow.wt === null ? '(imp)' : ''}`;
+      document.getElementById('mSM').textContent = lastRow.sm !== null ? `${lastRow.sm.toFixed(1)}` : `${curSM.toFixed(1)} (imp)`;
+      document.getElementById('mRf').textContent = lastRow.rf !== null ? `${lastRow.rf.toFixed(4)}` : `${curRf.toFixed(4)} (imp)`;
+      document.getElementById('mTemp').textContent = lastRow.temp !== null ? `${lastRow.temp.toFixed(1)} °C` : `${curTemp.toFixed(1)} °C (imp)`;
+
+      const actionEl = document.getElementById('todayAction');
+      actionEl.style.borderLeftColor = risk.color;
+      actionEl.innerHTML = `<strong>Tindakan Disarankan:</strong> ${risk.action}`;
+
+      const forecasts = forecastLinearWT(wtLin, 4, 14);
+      document.getElementById('forecastList').innerHTML = forecasts
+        .map((val, i) => {
+          const fRisk = classifyRisk(val, curSM, curRf);
+          return `
+            <div class="f-item">
+              <div class="muted">Langkah +${i + 1} hari</div>
+              <div style="font-weight:700; font-size:1rem; margin:2px 0;">${val.toFixed(3)} m</div>
+              <span style="color:${fRisk.color}; font-weight:600;">${fRisk.level}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      const evalResults = evaluateImputers(wtRaw, secondMethod);
+      document.getElementById('evalBody').innerHTML = evalResults
+        .map(r => `
+          <tr>
+            <td>${r.name}</td>
+            <td>${r.count} titik</td>
+            <td>${r.rmse.toFixed(4)}</td>
+            <td>${r.mape.toFixed(2)}%</td>
+          </tr>
+        `)
+        .join('');
+
+      document.getElementById('dataBody').innerHTML = rows
+        .map((r, i) => {
+          const rRisk = classifyRisk(wtLin[i], smImp[i], rfImp[i]);
+          return `
+            <tr>
+              <td>${r.label}</td>
+              <td>${r.wt !== null ? r.wt.toFixed(3) : '<span class="missing-tag">Kosong</span>'}</td>
+              <td>${wtLin[i].toFixed(3)}</td>
+              <td>${r.sm !== null ? r.sm.toFixed(1) : '<span class="missing-tag">Kosong</span>'}</td>
+              <td>${r.rf !== null ? r.rf.toFixed(4) : '<span class="missing-tag">Kosong</span>'}</td>
+              <td>${r.temp !== null ? r.temp.toFixed(1) : '<span class="missing-tag">Kosong</span>'}</td>
+              <td><span style="color:${rRisk.color}; font-weight:600;">${rRisk.level}</span></td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      if (chartInstance) chartInstance.destroy();
+      const ctx = document.getElementById('wtChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: rows.map(r => r.label),
+          datasets: [
+            {
+              label: 'WT Asli (terukur)',
+              data: wtRaw,
+              borderColor: '#38bdf8',
+              backgroundColor: '#38bdf8',
+              spanGaps: false,
+              pointRadius: 2.5
+            },
+            {
+              label: 'WT Imputasi Linier',
+              data: wtLin,
+              borderColor: '#22c55e',
+              borderDash: [5, 5],
+              pointRadius: 0,
+              borderWidth: 1.8
+            },
+            {
+              label: secondMethod === 'spline' ? 'WT Cubic Spline' : 'WT Moving Avg (3h)',
+              data: wtSecond,
+              borderColor: '#f59e0b',
+              borderDash: [2, 3],
+              pointRadius: 0,
+              borderWidth: 1.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 10 }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+          },
+          plugins: {
+            legend: { labels: { color: '#e2e8f0' } }
+          }
+        }
+      });
+    }
+
+    async function loadDefaultCSV() {
+      try {
+        const res = await fetch('./sabangau_sample.csv');
+        if (!res.ok) throw new Error('File belum ditemukan');
+        const text = await res.text();
+        const rows = parseCSV(text);
+        if (rows.length) renderAll(rows);
+      } catch {
+        document.getElementById('datasetInfo').textContent =
+          'Jalankan via Live Server atau klik "Unggah CSV" untuk memuat sabangau_sample.csv.';
+      }
+    }
+
+    document.getElementById('imputationMethod').addEventListener('change', () => renderAll(currentRows));
+    document.getElementById('btnReEval').addEventListener('click', () => renderAll(currentRows));
+    document.getElementById('csvUpload').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const rows = parseCSV(String(ev.target?.result || ''));
+        renderAll(rows);
+      };
+      reader.readAsText(file);
+    });
+
+    loadDefaultCSV();
+  </script>
+</body>
+</html>
